@@ -1,0 +1,8 @@
+{
+  "id": "INV-2026-11-002",
+  "memo": "Domain renewal qoreshield.dev, 1 year",
+  "name": "Domain renewal",
+  "qor": 0.5,
+  "to": "vendor",
+  "vendor": "domain-reg"
+}
