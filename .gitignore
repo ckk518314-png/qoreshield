@@ -7,3 +7,5 @@ out/
 incidents/
 !incidents/README.md
 cache/
+
+video/*.mp4
