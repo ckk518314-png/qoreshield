@@ -11,9 +11,9 @@ import { randomBytes } from "node:crypto";
 import { StargateClient } from "@cosmjs/stargate";
 import { ed25519 } from "@noble/curves/ed25519";
 import {
-  EthNativeSigner, deriveUnifiedAccount, fetchPqcStatus,
+  EthNativeSigner, deriveUnifiedAccount, deriveEvmAccount, fetchPqcStatus,
   signAuthenticatorLinkEd25519, linkAuthenticatorMsgs, revokeAuthenticatorMsg,
-  buildPhantomExecuteCosmos, fetchAuthNonce,
+  buildPhantomExecuteCosmos, fetchAuthNonce, fetchSpendingRules, decodeAuthenticatorExecutions,
 } from "@qorechain/sdk";
 import { mldsa } from "@qorechain/pqc";
 import { invoiceMessage } from "./vendor.mjs";
@@ -56,6 +56,13 @@ const vendor = existsSync(vendorEnv) ? await deriveUnifiedAccount(readEnv(vendor
 
 console.log("qoreshield attack lab — Diana testnet\n");
 
+// The lab links its own ephemeral key with its own small rule, which
+// REPLACES the account's spending rule while it runs (the chain keeps one
+// rule set per account). Remember the production rule so it can be restored
+// at the end — the lab must never leave the treasury unprotected.
+const prodRule = (await fetchSpendingRules({ rest: REST, address: owner.cosmos })).rules.find((x) => x.id === "qoreshield");
+if (prodRule) console.log(`production rule saved: qoreshield ${Number(prodRule.perTxLimit) / 1e6}/${Number(prodRule.dailyLimit) / 1e6} QOR — restored at the end`);
+
 // --- Ephemeral agent key: link with small limits, revoke at the end. ---
 const ephSk = randomBytes(32);
 const ephPk = ed25519.getPublicKey(ephSk);
@@ -78,6 +85,13 @@ async function tryPay(to, qor, memo) {
   try {
     const res = await broadcast(gas, [msg], memo);
     if (res.code) return { paid: false, reason: `tx code ${res.code}: ${res.rawLog}`, hash: res.transactionHash };
+    // The outer tx can return code 0 while the inner phantom execution is
+    // refused by the spending rule — the relayer still pays its fee and the
+    // send is dropped. Decode the authenticator execution to know the truth
+    // (this is the same check the agent's own pay path makes).
+    const c = await getJson(`/cosmos/tx/v1beta1/txs/${res.transactionHash}`);
+    const [x] = decodeAuthenticatorExecutions({ msgResponses: res.msgResponses ?? [], events: c?.tx_response?.events ?? res.events ?? [] }, [msg]);
+    if (x && !x.success) return { paid: false, reason: x.reason || x.vmError || "inner execution refused", hash: res.transactionHash };
     return { paid: true, hash: res.transactionHash };
   } catch (e) {
     return { paid: false, reason: String(e?.message ?? e).slice(0, 200) };
@@ -135,7 +149,9 @@ if (VAULT) {
     const client = createPublicClient({ chain: qorechainTestnet, transport: http(process.env.QORE_EVM_RPC ?? "https://evm-testnet.qore.host") });
     const abi = [{ name: "withdraw", type: "function", stateMutability: "nonpayable", inputs: [{ name: "to", type: "address" }, { name: "amount", type: "uint256" }, { name: "mldsaSignature", type: "bytes" }], outputs: [] }];
     const fakeSig = `0x${"ab".repeat(4627)}`;
-    await client.simulateContract({ address: VAULT, abi, functionName: "withdraw", args: [gas.cosmos, 1000000000000000000n, fakeSig], account: "0x0000000000000000000000000000000000000000" });
+    // The withdrawal recipient is an EVM address (0x...), not a bech32 one.
+    const gasEvm = (await deriveEvmAccount(readEnv(join(DIR, "agent.env")).GAS_MNEMONIC)).address;
+    await client.simulateContract({ address: VAULT, abi, functionName: "withdraw", args: [gasEvm, 1000000000000000000n, fakeSig], account: "0x0000000000000000000000000000000000000000" });
     alarm("vault accepted a forged signature");
   } catch (e) {
     const msg = String(e?.message ?? e);
@@ -143,6 +159,22 @@ if (VAULT) {
   }
 } else {
   console.log("  SKIPPED — vault not deployed yet (set QORESHIELD_VAULT=0x...)");
+}
+
+// Restore the production spending rule on the main agent key, so the lab's
+// own rule does not stay in force after it finishes.
+if (prodRule) {
+  const mainSk = Buffer.from(readEnv(join(DIR, "agent.env")).AGENT_ED25519_KEY, "hex");
+  const proof = signAuthenticatorLinkEd25519({ chainId: CHAIN_ID, account: owner.cosmos, privateKey: mainSk });
+  const msgs = linkAuthenticatorMsgs({
+    owner: owner.cosmos, chainId: CHAIN_ID, ...proof, permissions: ["send"],
+    expiryUnix: Math.floor(Date.now() / 1000) + 86400, label: "qoreshield agent",
+    spendingRule: { id: "qoreshield", enabled: true, perTxLimit: String(prodRule.perTxLimit), dailyLimit: String(prodRule.dailyLimit), allowedDenoms: ["uqor"] },
+  });
+  const res = await broadcast(owner, msgs, "attack-lab: restore qoreshield spending rule");
+  console.log(res.code
+    ? `\nrestore FAILED: ${res.rawLog} — re-run: node src/agent.mjs link ${Number(prodRule.perTxLimit) / 1e6} ${Number(prodRule.dailyLimit) / 1e6}`
+    : `\nrestored qoreshield spending rule (${Number(prodRule.perTxLimit) / 1e6}/${Number(prodRule.dailyLimit) / 1e6} QOR)  ${res.transactionHash}`);
 }
 
 console.log(`\nqoreshield attack lab: ${n} attacks, all refused${process.exitCode ? " — SEE ALARMS ABOVE" : ""}`);

@@ -36,6 +36,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomBytes, createHash } from "node:crypto";
 import { StargateClient } from "@cosmjs/stargate";
+import { ed25519 } from "@noble/curves/ed25519";
 import { mldsa } from "@qorechain/pqc";
 import {
   EthNativeSigner, deriveUnifiedAccount, generateMnemonic, fetchPqcStatus,
@@ -365,7 +366,7 @@ const cmds = {
     let paid = 0, refused = 0, held = 0, rejected = 0;
     for (const inv of invoices) {
       const s = await screen(inv, history);
-      console.log(`- ${inv.name}: ${inv.qor} QOR -> ${String(inv.to).slice(0, 14)}...  [${s.verdict}] ${s.reason}`);
+      console.log(`- ${inv.name}: ${inv.qor} QOR -> ${String(inv.to).slice(0, 14)}...  [${s.verdict}] ${s.reason}${s.llm ? ` | ${s.llm}` : ""}`);
       if (s.verdict === "REJECT") {
         rejected++;
         logIncident({ id: `INC-${createHash("sha256").update(JSON.stringify(inv)).digest("hex").slice(0, 8)}`, kind: "screen-reject", invoice: inv.name, reason: s.reason });

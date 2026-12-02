@@ -48,7 +48,7 @@ async function accounts() {
   const mnemonic = readEnv(join(DIR, "owner.env")).QORE_MNEMONIC;
   const unified = await deriveUnifiedAccount(mnemonic, 0);
   const evm = await deriveEvmAccount(mnemonic);
-  return { unified, evm, wallet: evmAccountFromPrivateKey(evm.privateKey) };
+  return { unified, evm, wallet: evmAccountFromPrivateKey(`0x${Buffer.from(evm.privateKey).toString("hex")}`) };
 }
 
 // Broadcast a native-lane message set with the owner's hybrid keys.
@@ -118,6 +118,17 @@ const cmds = {
     mkdirSync(dirname(DEPLOYMENTS), { recursive: true });
     writeFileSync(DEPLOYMENTS, JSON.stringify({ chain: "qorechain-diana", chainId: 9800, vault, guardian: evm.address, perWithdrawalCapQor: "1", dailyCapQor: "3", deployTx: hash }, null, 2) + "\n");
     console.log(`recorded in deployments/diana.json`);
+  },
+  async fund(qor) {
+    const { unified, evm, wallet } = await accounts();
+    const vault = loadDeployment().vault;
+    if (!vault) throw new Error("no vault deployed yet");
+    await ensureWindow(unified, evm.address);
+    const client = publicClient();
+    const walletClient = createWalletClient({ chain: qorechainTestnet, transport: EVM_RPC ? http(EVM_RPC) : http(), account: wallet });
+    const hash = await walletClient.sendTransaction({ to: vault, value: parseEther(qor) });
+    console.log(`funded vault with ${qor} QOR  ${hash}`);
+    await client.waitForTransactionReceipt({ hash });
   },
   async withdraw(to, qor) {
     const { unified, evm, wallet } = await accounts();

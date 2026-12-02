@@ -1,0 +1,9 @@
+{
+  "chain": "qorechain-diana",
+  "chainId": 9800,
+  "vault": "0x3a04f5b01a3c3051a19cd6cb820cf3c1f0309853",
+  "guardian": "0x9228dd9b85f203437B44C8f54D9EDC69beEa7B86",
+  "perWithdrawalCapQor": "1",
+  "dailyCapQor": "3",
+  "deployTx": "0x56075cff160c905edf0ce2e3727b986ad5b2999706b4667e17cebf2c7a88675c"
+}

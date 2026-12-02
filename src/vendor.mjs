@@ -12,6 +12,7 @@
 import { readFileSync, writeFileSync, existsSync, mkdirSync, chmodSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { StargateClient } from "@cosmjs/stargate";
 import {
   EthNativeSigner, deriveUnifiedAccount, generateMnemonic, fetchPqcStatus,
@@ -99,9 +100,13 @@ const cmds = {
   },
 };
 
-const [cmd, ...args] = process.argv.slice(2);
-if (!cmds[cmd]) {
-  console.log("qoreshield vendor tools\n  node src/vendor.mjs init|register|sign|verify ...");
-  process.exit(cmd ? 1 : 0);
+// CLI entry — only when run directly, not when imported (attack-lab.mjs
+// imports invoiceMessage from here).
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  const [cmd, ...args] = process.argv.slice(2);
+  if (!cmds[cmd]) {
+    console.log("qoreshield vendor tools\n  node src/vendor.mjs init|register|sign|verify ...");
+    process.exit(cmd ? 1 : 0);
+  }
+  cmds[cmd](...args).catch((e) => { console.error(`error: ${e?.message ?? e}`); process.exitCode = 1; });
 }
-cmds[cmd](...args).catch((e) => { console.error(`error: ${e?.message ?? e}`); process.exitCode = 1; });

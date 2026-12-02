@@ -53,16 +53,29 @@ const auths = await fetchAuthenticators({ rest: REST, address: OWNER });
 const linked = auths.filter((a) => !a.revoked);
 check("at least one agent key linked", linked.length > 0, `${linked.length} linked, ${auths.length - linked.length} revoked`);
 
-// Signed invoices in the repo still verify (amount/recipient untouched).
-const signed = readdirSync(new URL("..", import.meta.url).pathname).filter((f) => f.endsWith(".signed.json"));
-for (const f of signed) {
-  const inv = JSON.parse(readFileSync(new URL(`../${f}`, import.meta.url), "utf8"));
+// Signed invoices in inbox/ still verify (amount/recipient untouched).
+// inbox.signed.json at the root is the run file: each signed invoice inside
+// it verifies, and the one unsigned invoice is the attack invoice, which the
+// agent rejects for having no vendor signature — that is the expected outcome.
+const signedFiles = readdirSync(new URL("../inbox", import.meta.url).pathname).filter((f) => f.endsWith(".signed.json"));
+for (const f of signedFiles) {
+  const inv = JSON.parse(readFileSync(new URL(`../inbox/${f}`, import.meta.url), "utf8"));
   const ok = inv.vendorSig && inv.vendorPubkey && mldsa.verify(
     Uint8Array.from(Buffer.from(inv.vendorPubkey, "hex")),
     invoiceMessage(inv),
     Uint8Array.from(Buffer.from(inv.vendorSig, "hex")),
   );
   check(`invoice ${inv.id ?? f} signature verifies`, ok === true, inv.name);
+}
+const runInbox = JSON.parse(readFileSync(new URL("../inbox.signed.json", import.meta.url), "utf8"));
+for (const inv of runInbox) {
+  if (!inv.vendorSig) { check(`invoice ${inv.id} is unsigned (attack invoice, expected)`, true, inv.name); continue; }
+  const ok = mldsa.verify(
+    Uint8Array.from(Buffer.from(inv.vendorPubkey, "hex")),
+    invoiceMessage(inv),
+    Uint8Array.from(Buffer.from(inv.vendorSig, "hex")),
+  );
+  check(`run invoice ${inv.id} signature verifies`, ok === true, inv.name);
 }
 
 // Incidents anchored on chain.

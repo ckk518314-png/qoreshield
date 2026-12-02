@@ -39,3 +39,20 @@ silver bullet.
 - **Owner social engineering.** The owner is the root of trust for the
   allowlist, the rules and the guardian key. If the owner is tricked into
   approving a bad vendor or a loose rule, the agent will obey it.
+
+## Found while building (verified on testnet, 2026-12-02)
+
+- **A phantom-execute tx can return code 0 while the inner payment is
+  refused.** The relayer's outer transaction succeeds (fee paid) and the
+  send is dropped by the spending rule. Checking the tx code alone would
+  report a refused payment as paid. The agent's `pay` path therefore
+  decodes the authenticator execution (`decodeAuthenticatorExecutions`)
+  and treats a failed inner execution as a refusal. The attack lab
+  initially made the code-0 mistake and flagged a false alarm; the fix
+  and the re-run are in `src/attack-lab.mjs`.
+- **One spending-rule set per account.** Linking a new authenticator
+  replaces the account's rule set — the attack lab's own rule once
+  replaced the production `qoreshield` rule, leaving the live agent key
+  with no limits until it was re-linked. The lab now saves the
+  production rule first and restores it at the end; `src/verify.mjs`
+  checks the rule exists.
