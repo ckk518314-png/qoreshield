@@ -59,6 +59,7 @@ attacker holds.
 | `src/agent.mjs` | The agent: setup, PQC registration, link/rules, pay, screen, run, self-heal rotate |
 | `src/vendor.mjs` | Vendor onboarding + ML-DSA-87 invoice signing/verification |
 | `src/vault.mjs` | Vault deploy/withdraw through a scoped EVM window |
+| `src/proof-tx.mjs` | Proof-of-control tx (MsgSend with a site-issued memo, e.g. QoreX manual proof) |
 | `src/attack-lab.mjs` | Scripted attacks, each ending in a refusal with evidence |
 | `src/verify.mjs` | Read-only re-verification of everything, against live testnet |
 | `contracts/QoreShieldVault.sol` | The vault (Foundry, 7 tests passing) |
