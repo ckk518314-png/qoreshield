@@ -1,0 +1,9 @@
+node_modules/
+lib/
+out/
+.env
+*.env
+.config/
+incidents/
+!incidents/README.md
+cache/
